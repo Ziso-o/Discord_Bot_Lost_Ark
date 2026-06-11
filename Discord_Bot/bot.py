@@ -1,10 +1,12 @@
 """
 Discord Bot - 범용 시스템 봇
-discord.py 2.x 기반 | commands.Bot + Cog 아키텍처
+discord.py 2.7.x 기반 | commands.Bot + Cog 아키텍처
+Python 3.8+ 호환
 """
 
 import discord
 from discord.ext import commands
+from typing import Optional
 import os
 import datetime
 import random
@@ -129,7 +131,7 @@ class VoiceTracker(commands.Cog):
         with open(path, "w") as f:
             f.write(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
-    def _get_notify_channel(self, guild: discord.Guild) -> discord.TextChannel | None:
+    def _get_notify_channel(self, guild: discord.Guild) -> Optional[discord.TextChannel]:
         """설정 파일에서 알림 채널 ID를 읽어 채널 객체 반환"""
         path = os.path.join(DIR_CONFIG, str(guild.id), "notify_channel.txt")
         if not os.path.exists(path):
@@ -306,11 +308,12 @@ class KeywordCog(commands.Cog, name="키워드 관리"):
         desc = " ".join(names) if names else "저장된 키워드가 없습니다."
         await ctx.author.send(embed=make_embed("! 키워드 목록", desc))
 
-    @bot.listen("on_message")
-    async def _find_keyword(message: discord.Message):
+    @commands.Cog.listener("on_message")
+    async def _find_keyword(self, message: discord.Message):
         """
         '! [키워드]' 형식 메시지 처리.
-        commands.Command로 등록하면 '!' 단일 문자 prefix와 충돌하므로 이벤트 리스너로 분리.
+        commands.Command로 등록하면 '!' 단일 문자 prefix와 충돌하므로 Cog 리스너로 분리.
+        Cog.listener 사용으로 Cog unload 시 자동 해제됨.
         """
         if not message.guild or message.author.bot:
             return
@@ -332,8 +335,9 @@ class KeywordCog(commands.Cog, name="키워드 관리"):
                 with open(os.path.join(kw_dir, fname), "r", encoding="utf-8") as f:
                     em = make_embed(keyword, f.read())
                     footer = message.guild.name
-                    icon = message.guild.icon.url if message.guild.icon else discord.Embed.Empty
-                    em.set_footer(text=f"By. {footer}", icon_url=icon)
+                    # guild.icon 은 Asset | None (v2.0+). Embed.Empty 는 v2.0 에서 제거됨
+                    icon_url = message.guild.icon.url if message.guild.icon else None
+                    em.set_footer(text=f"By. {footer}", icon_url=icon_url)
                 await message.author.send(embed=em)
                 return
             # 공개 키워드: 채널 전송
